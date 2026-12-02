@@ -13,7 +13,7 @@ import uk.gov.hmcts.cp.entity.GroupCaseEntity;
 import uk.gov.hmcts.cp.entity.RemovedCaseEntity;
 import uk.gov.hmcts.cp.exceptions.GroupCaseNotFoundException;
 import uk.gov.hmcts.cp.openapi.model.ExtractCasesRequest;
-import uk.gov.hmcts.cp.openapi.model.ExtractLeadCase;
+import uk.gov.hmcts.cp.openapi.model.LeadCase;
 import uk.gov.hmcts.cp.repository.GroupCaseRepository;
 import uk.gov.hmcts.cp.repository.RemovedCaseRepository;
 
@@ -70,23 +70,23 @@ public class GroupCaseExtractService {
         }
 
         final boolean leadRemoved = caseId.equals(group.getLeadCaseId());
-        final ExtractLeadCase newLead = request.getLeadCase();
+        final LeadCase newLead = request.getLeadCase();
         if (leadRemoved && newLead == null) {
             throw badRequest("leadCase is required when the lead case is removed");
         }
         if (!leadRemoved && newLead != null) {
             throw badRequest("leadCase must not be supplied when the lead case is not removed");
         }
-        if (newLead != null && caseId.equals(newLead.getCaseId())) {
+        if (newLead != null && caseId.equals(newLead.getLeadCaseId())) {
             throw badRequest("leadCase must be a case that stays in the group");
         }
 
         progressionClient.removeCaseFromGroup(systemUser.getSystemUserId(), caseId, groupId,
-                leadRemoved ? newLead.getCaseId() : null);
+                leadRemoved ? newLead.getLeadCaseId() : null);
 
         group.setCaseCount(group.getCaseCount() - 1);
         if (leadRemoved) {
-            group.setLeadCaseId(newLead.getCaseId());
+            group.setLeadCaseId(newLead.getLeadCaseId());
             group.setLeadCaseUrn(newLead.getCaseUrn());
             group.setLeadDefendantName(newLead.getDefendantName());
         }

@@ -88,7 +88,7 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
 
     private static Map<String, Object> newLead(final UUID caseId) {
         final Map<String, Object> leadCase = new HashMap<>();
-        leadCase.put("caseId", caseId.toString());
+        leadCase.put("leadCaseId", caseId.toString());
         leadCase.put("caseUrn", "TESTURN0002");
         leadCase.put("defendantName", "Another Defendant");
         return leadCase;

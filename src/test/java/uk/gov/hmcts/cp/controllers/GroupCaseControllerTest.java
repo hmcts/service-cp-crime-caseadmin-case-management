@@ -41,7 +41,7 @@ import uk.gov.hmcts.cp.exceptions.GroupCaseNotFoundException;
 import uk.gov.hmcts.cp.exceptions.ProgressionCommandRejectedException;
 import uk.gov.hmcts.cp.exceptions.SystemUserNotConfiguredException;
 import uk.gov.hmcts.cp.openapi.model.ExtractCasesRequest;
-import uk.gov.hmcts.cp.openapi.model.ExtractLeadCase;
+import uk.gov.hmcts.cp.openapi.model.LeadCase;
 import uk.gov.hmcts.cp.openapi.model.CreateGroupCaseRequest;
 import uk.gov.hmcts.cp.openapi.model.GroupCaseResponse;
 import uk.gov.hmcts.cp.openapi.model.GroupCaseResultingIntent;
@@ -417,8 +417,8 @@ class GroupCaseControllerTest {
 
     @Test
     void extract_lead_case_without_urn_should_return_400() throws Exception {
-        final ExtractLeadCase leadCase = ExtractLeadCase.builder()
-                .caseId(UUID.randomUUID()).defendantName(EXAMPLE_DEFENDANT).build();
+        final LeadCase leadCase = LeadCase.builder()
+                .leadCaseId(UUID.randomUUID()).defendantName(EXAMPLE_DEFENDANT).build();
 
         mockMvc.perform(extractRequest(extractOne().leadCase(leadCase).build()))
                 .andExpect(status().isBadRequest())

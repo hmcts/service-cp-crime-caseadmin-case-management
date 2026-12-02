@@ -32,7 +32,7 @@ import uk.gov.hmcts.cp.exceptions.GroupCaseNotFoundException;
 import uk.gov.hmcts.cp.exceptions.ProgressionCommandRejectedException;
 import uk.gov.hmcts.cp.exceptions.SystemUserNotConfiguredException;
 import uk.gov.hmcts.cp.openapi.model.ExtractCasesRequest;
-import uk.gov.hmcts.cp.openapi.model.ExtractLeadCase;
+import uk.gov.hmcts.cp.openapi.model.LeadCase;
 import uk.gov.hmcts.cp.openapi.model.ResultingIntent;
 import uk.gov.hmcts.cp.repository.GroupCaseRepository;
 import uk.gov.hmcts.cp.repository.RemovedCaseRepository;
@@ -87,9 +87,9 @@ class GroupCaseExtractServiceTest {
                 .resultingIntent(ResultingIntent.GRANT);
     }
 
-    private static ExtractLeadCase newLead() {
-        return ExtractLeadCase.builder()
-                .caseId(NEW_LEAD_CASE_ID)
+    private static LeadCase newLead() {
+        return LeadCase.builder()
+                .leadCaseId(NEW_LEAD_CASE_ID)
                 .caseUrn("TESTURN0004")
                 .defendantName("Another Defendant")
                 .build();
@@ -228,8 +228,8 @@ class GroupCaseExtractServiceTest {
     @Test
     void new_lead_that_is_the_removed_case_should_be_rejected() {
         givenStoredGroup(5);
-        final ExtractLeadCase sameAsRemoved = ExtractLeadCase.builder()
-                .caseId(LEAD_CASE_ID).caseUrn("TESTURN0001").defendantName("Example Defendant").build();
+        final LeadCase sameAsRemoved = LeadCase.builder()
+                .leadCaseId(LEAD_CASE_ID).caseUrn("TESTURN0001").defendantName("Example Defendant").build();
 
         assertBadRequest(removeOne(LEAD_CASE_ID).leadCase(sameAsRemoved).build(), "stays in the group");
     }
