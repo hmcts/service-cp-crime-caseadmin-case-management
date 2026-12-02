@@ -1,5 +1,6 @@
 package uk.gov.hmcts.cp.clients;
 
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +14,7 @@ import uk.gov.hmcts.cp.exceptions.ProgressionCommandRejectedException;
 
 /**
  * Client for Progression: the group-cases query, used to look up a group's current member cases,
- * and the remove-case-from-group-cases command.
+ * and the remove-case-from-group-cases and move-group-cases commands.
  */
 @Component
 @RequiredArgsConstructor
@@ -31,6 +32,12 @@ public class ProgressionClient {
 
     private static final MediaType REMOVE_CASE_FROM_GROUP_MEDIA_TYPE =
             MediaType.valueOf("application/vnd.progression.remove-case-from-group-cases+json");
+
+    public static final String MOVE_GROUP_CASES_PATH =
+            "/progression-command-api/command/api/rest/progression/prosecutioncases";
+
+    private static final MediaType MOVE_GROUP_CASES_MEDIA_TYPE =
+            MediaType.valueOf("application/vnd.progression.move-group-cases+json");
 
     private final RestClient restClient;
 
@@ -57,13 +64,41 @@ public class ProgressionClient {
     public void removeCaseFromGroup(final String systemUserId, final UUID caseId, final UUID groupId,
             final UUID newLeadCaseId) {
         log.info("Sending remove-case-from-group-cases to Progression for group {}", groupId);
+        sendCommand(systemUserId, REMOVE_CASE_FROM_GROUP_PATH, REMOVE_CASE_FROM_GROUP_MEDIA_TYPE,
+                new RemoveCaseFromGroupCommand(groupId, newLeadCaseId), caseId);
+    }
+
+    /**
+     * Sends Progression's move-group-cases command, which moves cases out of a group into a new
+     * group. Progression handles it asynchronously; only a 202 means it was accepted.
+     *
+     * @param systemUserId the system user the command is sent as
+     * @param groupId the group the cases are moved out of
+     * @param newLeadCaseId the current group's new lead when its lead case is moved, otherwise null
+     * @param newGroupId the id of the new group
+     * @param caseIds the cases to move
+     * @param newGroupLeadCaseId the new group's lead, one of caseIds
+     * @throws ProgressionCommandRejectedException if Progression does not reply 202 or cannot be reached
+     */
+    public void moveGroupCases(final String systemUserId, final UUID groupId, final UUID newLeadCaseId,
+            final UUID newGroupId, final List<UUID> caseIds, final UUID newGroupLeadCaseId) {
+        log.info("Sending move-group-cases to Progression for group {}: {} case(s) to new group {}",
+                groupId, caseIds.size(), newGroupId);
+        sendCommand(systemUserId, MOVE_GROUP_CASES_PATH, MOVE_GROUP_CASES_MEDIA_TYPE,
+                new MoveGroupCasesCommand(
+                        new MoveGroupCasesCommand.CurrentGroup(groupId, newLeadCaseId),
+                        new MoveGroupCasesCommand.NewGroup(newGroupId, caseIds, newGroupLeadCaseId)));
+    }
+
+    private void sendCommand(final String systemUserId, final String path, final MediaType mediaType,
+            final Object body, final Object... uriVariables) {
         final HttpStatusCode status;
         try {
             status = restClient.post()
-                    .uri(REMOVE_CASE_FROM_GROUP_PATH, caseId)
+                    .uri(path, uriVariables)
                     .header("CJSCPPUID", systemUserId)
-                    .contentType(REMOVE_CASE_FROM_GROUP_MEDIA_TYPE)
-                    .body(new RemoveCaseFromGroupCommand(groupId, newLeadCaseId))
+                    .contentType(mediaType)
+                    .body(body)
                     .exchange((request, response) -> response.getStatusCode());
         } catch (RestClientException exception) {
             throw new ProgressionCommandRejectedException(exception);

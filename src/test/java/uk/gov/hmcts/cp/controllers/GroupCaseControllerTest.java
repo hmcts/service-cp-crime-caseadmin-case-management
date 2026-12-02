@@ -22,6 +22,7 @@ import static uk.gov.hmcts.cp.fixtures.GroupCaseRequests.validRequest;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -404,6 +405,23 @@ class GroupCaseControllerTest {
                 .andExpect(content().string(emptyString()));
 
         verify(groupCaseExtractService).extractCases(eq(GROUP_ID), eq(request));
+    }
+
+    @Test
+    void extract_to_a_new_group_should_return_200_with_the_new_group_id() throws Exception {
+        final UUID newGroupId = UUID.randomUUID();
+        final UUID movedCaseId = UUID.fromString("00000000-0000-0000-0000-000000000003");
+        final ExtractCasesRequest request = extractOne()
+                .newGroup(true)
+                .newGroupLeadCase(LeadCase.builder().leadCaseId(movedCaseId)
+                        .caseUrn("TESTURN0003").defendantName(EXAMPLE_DEFENDANT).build())
+                .resultingIntent(ResultingIntent.ADJOURN)
+                .build();
+        when(groupCaseExtractService.extractCases(eq(GROUP_ID), eq(request))).thenReturn(Optional.of(newGroupId));
+
+        mockMvc.perform(extractRequest(request))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.newGroupId").value(newGroupId.toString()));
     }
 
     @Test

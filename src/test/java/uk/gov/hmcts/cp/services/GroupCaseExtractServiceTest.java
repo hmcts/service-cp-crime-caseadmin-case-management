@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -44,6 +45,7 @@ class GroupCaseExtractServiceTest {
     private static final UUID LEAD_CASE_ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final UUID MEMBER_CASE_ID = UUID.fromString("00000000-0000-0000-0000-000000000003");
     private static final UUID NEW_LEAD_CASE_ID = UUID.fromString("00000000-0000-0000-0000-000000000004");
+    private static final UUID SECOND_MEMBER_ID = UUID.fromString("00000000-0000-0000-0000-000000000005");
     private static final String SYSTEM_USER_ID = "00000000-0000-0000-0000-0000000000aa";
 
     @Mock
@@ -85,6 +87,28 @@ class GroupCaseExtractServiceTest {
                 .caseIds(List.of(caseId))
                 .newGroup(false)
                 .resultingIntent(ResultingIntent.GRANT);
+    }
+
+    private static LeadCase lead(final UUID caseId) {
+        return LeadCase.builder()
+                .leadCaseId(caseId)
+                .caseUrn("URN-" + caseId.toString().substring(30))
+                .defendantName("Defendant " + caseId.toString().substring(30))
+                .build();
+    }
+
+    private static ExtractCasesRequest.ExtractCasesRequestBuilder move(final UUID... caseIds) {
+        return ExtractCasesRequest.builder()
+                .caseIds(List.of(caseIds))
+                .newGroup(true)
+                .newGroupLeadCase(lead(caseIds[0]))
+                .resultingIntent(ResultingIntent.ADJOURN);
+    }
+
+    private List<GroupCaseEntity> savedGroups() {
+        final ArgumentCaptor<GroupCaseEntity> captor = ArgumentCaptor.forClass(GroupCaseEntity.class);
+        verify(groupCaseRepository, times(2)).saveAndFlush(captor.capture());
+        return captor.getAllValues();
     }
 
     private static LeadCase newLead() {
@@ -172,8 +196,17 @@ class GroupCaseExtractServiceTest {
     }
 
     @Test
-    void new_group_should_be_rejected_as_not_supported() {
-        assertBadRequest(removeOne(MEMBER_CASE_ID).newGroup(true).build(), "new group");
+    void removal_should_not_return_a_new_group_id() {
+        givenStoredGroup(5);
+        when(systemUser.getSystemUserId()).thenReturn(SYSTEM_USER_ID);
+
+        assertThat(service.extractCases(GROUP_ID, removeOne(MEMBER_CASE_ID).build())).isEmpty();
+    }
+
+    @Test
+    void new_group_lead_case_on_a_removal_should_be_rejected() {
+        assertBadRequest(removeOne(MEMBER_CASE_ID).newGroupLeadCase(lead(MEMBER_CASE_ID)).build(),
+                "newGroupLeadCase must not be supplied");
         verify(groupCaseRepository, never()).findWithLockByGroupId(any());
     }
 
@@ -259,5 +292,148 @@ class GroupCaseExtractServiceTest {
         verify(removedCaseRepository, never()).saveAndFlush(any());
         assertThat(entity.getCaseCount()).isEqualTo(5);
         assertThat(entity.getLeadCaseId()).isEqualTo(LEAD_CASE_ID);
+    }
+
+    // ---- CAD-1862: move cases to a new group (newGroup=true) ----
+
+    @Test
+    void moving_cases_without_the_lead_should_send_the_move_command_and_create_the_new_group() {
+        final GroupCaseEntity original = givenStoredGroup(5);
+        original.setCourtroomId(UUID.randomUUID());
+        original.setProsecutingAuthorityName("Example Council");
+        when(systemUser.getSystemUserId()).thenReturn(SYSTEM_USER_ID);
+
+        final Optional<UUID> newGroupId = service.extractCases(GROUP_ID,
+                move(MEMBER_CASE_ID, SECOND_MEMBER_ID).newGroupLeadCase(lead(SECOND_MEMBER_ID)).build());
+
+        assertThat(newGroupId).isPresent();
+        verify(progressionClient).moveGroupCases(SYSTEM_USER_ID, GROUP_ID, null, newGroupId.get(),
+                List.of(MEMBER_CASE_ID, SECOND_MEMBER_ID), SECOND_MEMBER_ID);
+        final List<GroupCaseEntity> saved = savedGroups();
+        assertThat(saved.get(0)).isSameAs(original);
+        assertThat(original.getCaseCount()).isEqualTo(3);
+        assertThat(original.getLeadCaseId()).isEqualTo(LEAD_CASE_ID);
+        assertThat(original.getResultingIntent()).isEqualTo(uk.gov.hmcts.cp.entity.ResultingIntent.GRANT);
+
+        final GroupCaseEntity created = saved.get(1);
+        assertThat(created.getGroupId()).isEqualTo(newGroupId.get());
+        assertThat(created.getParentGroupId()).isEqualTo(GROUP_ID);
+        assertThat(created.getCaseCount()).isEqualTo(2);
+        assertThat(created.getLeadCaseId()).isEqualTo(SECOND_MEMBER_ID);
+        assertThat(created.getLeadCaseUrn()).isEqualTo(lead(SECOND_MEMBER_ID).getCaseUrn());
+        assertThat(created.getLeadDefendantName()).isEqualTo(lead(SECOND_MEMBER_ID).getDefendantName());
+        assertThat(created.getResultingIntent()).isEqualTo(uk.gov.hmcts.cp.entity.ResultingIntent.ADJOURN);
+        assertThat(created.getDateOfHearing()).isEqualTo(original.getDateOfHearing());
+        assertThat(created.getCourtHearingLocation()).isEqualTo(original.getCourtHearingLocation());
+        assertThat(created.getCourtCentreId()).isEqualTo(original.getCourtCentreId());
+        assertThat(created.getCourtroomId()).isEqualTo(original.getCourtroomId());
+        assertThat(created.getProsecutingAuthorityCode()).isEqualTo(original.getProsecutingAuthorityCode());
+        assertThat(created.getProsecutingAuthorityName()).isEqualTo("Example Council");
+        assertThat(created.getOffenceType()).isEqualTo(original.getOffenceType());
+        verify(removedCaseRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void moving_the_lead_should_send_and_store_the_original_group_new_lead() {
+        final GroupCaseEntity original = givenStoredGroup(5);
+        when(systemUser.getSystemUserId()).thenReturn(SYSTEM_USER_ID);
+
+        final Optional<UUID> newGroupId = service.extractCases(GROUP_ID,
+                move(LEAD_CASE_ID, MEMBER_CASE_ID).leadCase(newLead()).build());
+
+        verify(progressionClient).moveGroupCases(SYSTEM_USER_ID, GROUP_ID, NEW_LEAD_CASE_ID, newGroupId.orElseThrow(),
+                List.of(LEAD_CASE_ID, MEMBER_CASE_ID), LEAD_CASE_ID);
+        final List<GroupCaseEntity> saved = savedGroups();
+        assertThat(original.getCaseCount()).isEqualTo(3);
+        assertThat(original.getLeadCaseId()).isEqualTo(NEW_LEAD_CASE_ID);
+        assertThat(original.getLeadCaseUrn()).isEqualTo("TESTURN0004");
+        assertThat(original.getLeadDefendantName()).isEqualTo("Another Defendant");
+        assertThat(saved.get(1).getLeadCaseId()).isEqualTo(LEAD_CASE_ID);
+    }
+
+    @Test
+    void move_leaving_one_case_should_be_allowed() {
+        final GroupCaseEntity original = givenStoredGroup(3);
+        when(systemUser.getSystemUserId()).thenReturn(SYSTEM_USER_ID);
+
+        service.extractCases(GROUP_ID, move(MEMBER_CASE_ID, SECOND_MEMBER_ID).build());
+
+        assertThat(original.getCaseCount()).isEqualTo(1);
+    }
+
+    @Test
+    void move_leaving_no_cases_should_be_rejected() {
+        givenStoredGroup(2);
+
+        assertBadRequest(move(MEMBER_CASE_ID, SECOND_MEMBER_ID).build(), "At least one case must stay");
+    }
+
+    @Test
+    void move_without_a_new_group_lead_should_be_rejected() {
+        assertBadRequest(move(MEMBER_CASE_ID).newGroupLeadCase(null).build(), "newGroupLeadCase is required");
+        verify(groupCaseRepository, never()).findWithLockByGroupId(any());
+    }
+
+    @Test
+    void new_group_lead_that_is_not_moved_should_be_rejected() {
+        assertBadRequest(move(MEMBER_CASE_ID).newGroupLeadCase(lead(SECOND_MEMBER_ID)).build(),
+                "newGroupLeadCase must be one of the cases being moved");
+    }
+
+    @Test
+    void duplicate_case_ids_should_be_rejected() {
+        assertBadRequest(move(MEMBER_CASE_ID, MEMBER_CASE_ID).build(), "more than once");
+    }
+
+    @Test
+    void moving_the_lead_without_a_new_lead_should_be_rejected() {
+        givenStoredGroup(5);
+
+        assertBadRequest(move(LEAD_CASE_ID, MEMBER_CASE_ID).build(), "leadCase is required when the lead case is moved");
+    }
+
+    @Test
+    void new_lead_when_the_lead_is_not_moved_should_be_rejected() {
+        givenStoredGroup(5);
+
+        assertBadRequest(move(MEMBER_CASE_ID).leadCase(newLead()).build(), "leadCase must not be supplied");
+    }
+
+    @Test
+    void new_lead_that_is_also_moved_should_be_rejected() {
+        givenStoredGroup(5);
+
+        assertBadRequest(move(LEAD_CASE_ID, NEW_LEAD_CASE_ID).leadCase(newLead()).build(), "stays in the group");
+    }
+
+    @Test
+    void moving_a_case_already_removed_should_be_rejected() {
+        givenStoredGroup(5);
+        when(removedCaseRepository.existsById(SECOND_MEMBER_ID)).thenReturn(true);
+
+        assertBadRequest(move(MEMBER_CASE_ID, SECOND_MEMBER_ID).build(), "already been removed");
+    }
+
+    @Test
+    void unknown_group_on_a_move_should_throw_not_found() {
+        when(groupCaseRepository.findWithLockByGroupId(GROUP_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.extractCases(GROUP_ID, move(MEMBER_CASE_ID).build()))
+                .isInstanceOf(GroupCaseNotFoundException.class);
+        verifyNoInteractions(progressionClient);
+    }
+
+    @Test
+    void progression_not_accepting_the_move_should_leave_both_groups_unsaved() {
+        final GroupCaseEntity original = givenStoredGroup(5);
+        when(systemUser.getSystemUserId()).thenReturn(SYSTEM_USER_ID);
+        doThrow(new ProgressionCommandRejectedException(HttpStatusCode.valueOf(500)))
+                .when(progressionClient).moveGroupCases(eq(SYSTEM_USER_ID), eq(GROUP_ID), isNull(), any(),
+                        eq(List.of(MEMBER_CASE_ID)), eq(MEMBER_CASE_ID));
+
+        assertThatThrownBy(() -> service.extractCases(GROUP_ID, move(MEMBER_CASE_ID).build()))
+                .isInstanceOf(ProgressionCommandRejectedException.class);
+        verify(groupCaseRepository, never()).saveAndFlush(any());
+        assertThat(original.getCaseCount()).isEqualTo(5);
     }
 }

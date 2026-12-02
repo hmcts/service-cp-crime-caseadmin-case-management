@@ -118,14 +118,15 @@ public class GroupCaseController implements GroupCasesApi {
     }
 
     /**
-     * Removes one case from a group as an individual case (newGroup=false). Synchronous: returns
-     * only after Progression accepts the removal and the group case record is updated.
+     * Removes one case from a group as an individual case (newGroup=false), or moves cases into a
+     * new group (newGroup=true). Synchronous: returns only after Progression accepts the command and
+     * the group case records are updated.
      *
      * @param cjsCppUid authenticated user identifier from the request header
      * @param groupId the group to remove the case from
-     * @param extractCasesRequest the case to remove and, when it is the lead, the new lead
+     * @param extractCasesRequest the cases to extract and the lead cases chosen by the caller
      * @param cppClientCorrelationId optional correlation identifier supplied by the client
-     * @return HTTP 204 with no body
+     * @return HTTP 200 with the new group's id when cases were moved to a new group, otherwise HTTP 204 with no body
      */
     @Override
     public ResponseEntity<ExtractCasesResponse> extractGroupCases(
@@ -135,7 +136,8 @@ public class GroupCaseController implements GroupCasesApi {
             @Nullable final String cppClientCorrelationId) {
 
         log.info("Extract cases request received for group {}", groupId);
-        groupCaseExtractService.extractCases(groupId, extractCasesRequest);
-        return ResponseEntity.noContent().build();
+        return groupCaseExtractService.extractCases(groupId, extractCasesRequest)
+                .map(newGroupId -> ResponseEntity.ok(ExtractCasesResponse.builder().newGroupId(newGroupId).build()))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 }
