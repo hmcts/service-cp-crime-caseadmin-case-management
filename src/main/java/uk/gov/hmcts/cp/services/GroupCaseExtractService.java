@@ -63,11 +63,13 @@ public class GroupCaseExtractService {
      */
     @Transactional
     public Optional<UUID> extractCases(final UUID groupId, final ExtractCasesRequest request) {
+        Optional<UUID> newGroupId = Optional.empty();
         if (Boolean.TRUE.equals(request.getNewGroup())) {
-            return Optional.of(moveToNewGroup(groupId, request));
+            newGroupId = Optional.of(moveToNewGroup(groupId, request));
+        } else {
+            removeIndividualCase(groupId, request);
         }
-        removeIndividualCase(groupId, request);
-        return Optional.empty();
+        return newGroupId;
     }
 
     /** Removes one case as an individual case. resultingIntent is ignored. */

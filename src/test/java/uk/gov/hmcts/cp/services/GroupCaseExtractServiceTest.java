@@ -409,7 +409,7 @@ class GroupCaseExtractServiceTest {
     @Test
     void moving_a_case_already_removed_should_be_rejected() {
         givenStoredGroup(5);
-        when(removedCaseRepository.existsById(SECOND_MEMBER_ID)).thenReturn(true);
+        when(removedCaseRepository.existsById(any())).thenAnswer(call -> SECOND_MEMBER_ID.equals(call.getArgument(0)));
 
         assertBadRequest(move(MEMBER_CASE_ID, SECOND_MEMBER_ID).build(), "already been removed");
     }
