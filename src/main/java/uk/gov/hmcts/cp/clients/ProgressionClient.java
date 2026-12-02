@@ -33,8 +33,9 @@ public class ProgressionClient {
     private static final MediaType REMOVE_CASE_FROM_GROUP_MEDIA_TYPE =
             MediaType.valueOf("application/vnd.progression.remove-case-from-group-cases+json");
 
+    // fixed Progression API path, not environment-specific: the host comes from the RestClient base URL
     public static final String MOVE_GROUP_CASES_PATH =
-            "/progression-command-api/command/api/rest/progression/prosecutioncases";
+            "/progression-command-api/command/api/rest/progression/prosecutioncases"; // NOSONAR
 
     private static final MediaType MOVE_GROUP_CASES_MEDIA_TYPE =
             MediaType.valueOf("application/vnd.progression.move-group-cases+json");
