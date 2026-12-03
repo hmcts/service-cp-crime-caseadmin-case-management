@@ -22,7 +22,9 @@ import org.springframework.web.client.RestTemplate;
  * Postgres and the WireMock stand-in for Progression. The app calls Progression's
  * remove-case-from-group-cases command as its configured system user
  * (CASEMANAGEMENT_SYSTEM_USER_ID in docker-compose.integration.yml); WireMock accepts it with 202,
- * except for the case id in progression-remove-case-rejected.json, which gets a 500.
+ * except for the case id in progression-remove-case-rejected.json, which gets a 500. The
+ * move-group-cases command (newGroup=true) is accepted with 202 by
+ * progression-move-group-cases-accepted.json.
  */
 public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
 
@@ -32,6 +34,9 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
     private static final String HEARING_DATE = "2026-12-01";
     private static final String REMOVE_PATH =
             "/progression-command-api/command/api/rest/progression/prosecutioncases/";
+
+    private static final String MOVE_PATH =
+            "/progression-command-api/command/api/rest/progression/prosecutioncases";
 
     private final String baseUrl = System.getProperty("app.baseUrl", "http://localhost:8082/casemanagement-service");
     private final RestTemplate http = new RestTemplate();
@@ -88,7 +93,7 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
 
     private static Map<String, Object> newLead(final UUID caseId) {
         final Map<String, Object> leadCase = new HashMap<>();
-        leadCase.put("caseId", caseId.toString());
+        leadCase.put("leadCaseId", caseId.toString());
         leadCase.put("caseUrn", "TESTURN0002");
         leadCase.put("defendantName", "Another Defendant");
         return leadCase;
@@ -118,6 +123,15 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
     /** Requests WireMock received for the remove command on this case id, as WireMock's journal JSON. */
     private String removeRequestsFor(final UUID caseId) {
         final Map<String, Object> criteria = Map.of("method", "POST", "urlPath", REMOVE_PATH + caseId);
+        final ResponseEntity<String> res = new RestTemplate().exchange(WIREMOCK_ADMIN_REQUESTS + "/find",
+                HttpMethod.POST, new HttpEntity<>(criteria, jsonHeaders(SYSTEM_USER_ID)), String.class);
+        return res.getBody();
+    }
+
+    /** Requests WireMock received for the move command that names this group as the current group. */
+    private String moveRequestsFor(final UUID groupId) {
+        final Map<String, Object> criteria = Map.of("method", "POST", "urlPath", MOVE_PATH,
+                "bodyPatterns", List.of(Map.of("contains", groupId.toString())));
         final ResponseEntity<String> res = new RestTemplate().exchange(WIREMOCK_ADMIN_REQUESTS + "/find",
                 HttpMethod.POST, new HttpEntity<>(criteria, jsonHeaders(SYSTEM_USER_ID)), String.class);
         return res.getBody();
@@ -193,7 +207,35 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
     }
 
     @Test
-    void new_group_should_return_400() {
+    void moving_cases_to_a_new_group_should_return_200_and_create_the_new_group() {
+        final StoredGroup group = createGroup(5);
+        final UUID firstMoved = UUID.randomUUID();
+        final UUID secondMoved = UUID.randomUUID();
+        final Map<String, Object> body = new HashMap<>();
+        body.put("caseIds", List.of(firstMoved.toString(), secondMoved.toString()));
+        body.put("newGroup", true);
+        body.put("newGroupLeadCase", newLead(secondMoved));
+        body.put("resultingIntent", "ADJOURN");
+
+        final ResponseEntity<String> res = extract(group.groupId(), body);
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(res.getBody()).contains("newGroupId");
+        final String newGroupId = res.getBody().replaceAll(".*\"newGroupId\"\\s*:\\s*\"([0-9a-f-]+)\".*", "$1");
+        assertThat(storedGroup(group))
+                .contains("\"caseCount\":3")
+                .contains("\"groupId\":\"" + newGroupId + "\"")
+                .contains("\"leadCaseId\":\"" + secondMoved + "\"")
+                .contains("ADJOURN");
+        assertThat(moveRequestsFor(group.groupId()))
+                .contains(SYSTEM_USER_ID)
+                .contains(newGroupId)
+                .contains(firstMoved.toString())
+                .doesNotContain("newLeadCaseId");
+    }
+
+    @Test
+    void moving_to_a_new_group_without_a_new_group_lead_should_return_400() {
         final StoredGroup group = createGroup(5);
         final Map<String, Object> body = removeOne(UUID.randomUUID());
         body.put("newGroup", true);
@@ -201,6 +243,8 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
         final ResponseEntity<String> res = extract(group.groupId(), body);
 
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(res.getBody()).contains("newGroupLeadCase is required");
+        assertThat(storedGroup(group)).contains("\"caseCount\":5");
     }
 
     @Test
