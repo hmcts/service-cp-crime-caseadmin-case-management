@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import uk.gov.hmcts.cp.filters.tracing.CorrelationIdForwardingInterceptor;
 
 @Configuration
 @EnableConfigurationProperties(MessagingProperties.class)
@@ -21,13 +22,15 @@ public class AppConfig {
 
     /**
      * CJSCPPUID is not a default header here: it is the caller's own identity, forwarded
-     * per-request by each client rather than fixed on this shared bean.
+     * per-request by each client rather than fixed on this shared bean. CPPCLIENTCORRELATIONID is
+     * added to every call from the current request's correlation id.
      */
     @Bean
     public RestClient restClient(final RestClient.Builder builder, final AppPropertiesBackend appPropertiesBackend) {
         return builder
                 .requestFactory(http11RequestFactory())
                 .baseUrl(appPropertiesBackend.getBaseUrl())
+                .requestInterceptor(new CorrelationIdForwardingInterceptor())
                 .build();
     }
 

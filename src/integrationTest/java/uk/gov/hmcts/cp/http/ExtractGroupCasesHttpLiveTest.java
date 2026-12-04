@@ -235,6 +235,26 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
     }
 
     @Test
+    void moving_cases_should_forward_the_client_correlation_id_to_progression() {
+        final StoredGroup group = createGroup(5);
+        final UUID moved = UUID.randomUUID();
+        final Map<String, Object> body = new HashMap<>();
+        body.put("caseIds", List.of(moved.toString()));
+        body.put("newGroup", true);
+        body.put("newGroupLeadCase", newLead(moved));
+        body.put("resultingIntent", "ADJOURN");
+        final String correlationId = UUID.randomUUID().toString();
+        final HttpHeaders headers = jsonHeaders(UUID.randomUUID().toString());
+        headers.set("CPPCLIENTCORRELATIONID", correlationId);
+
+        final ResponseEntity<String> res = http.exchange(baseUrl + "/groupcases/" + group.groupId() + "/extractcases",
+                HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(moveRequestsFor(group.groupId())).contains(correlationId);
+    }
+
+    @Test
     void moving_to_a_new_group_without_a_new_group_lead_should_return_400() {
         final StoredGroup group = createGroup(5);
         final Map<String, Object> body = removeOne(UUID.randomUUID());
