@@ -136,7 +136,7 @@ public class GroupCaseController implements GroupCasesApi {
             @Nullable final String cppClientCorrelationId) {
 
         log.info("Extract cases request received for group {}", groupId);
-        return groupCaseExtractService.extractCases(groupId, extractCasesRequest)
+        return groupCaseExtractService.extractCases(cjsCppUid, groupId, extractCasesRequest)
                 .map(newGroupId -> ResponseEntity.ok(ExtractCasesResponse.builder().newGroupId(newGroupId).build()))
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }

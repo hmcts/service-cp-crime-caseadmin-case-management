@@ -33,7 +33,7 @@ class ProgressionClientTest {
     private static final UUID GROUP_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID CASE_ID = UUID.fromString("00000000-0000-0000-0000-000000000003");
     private static final UUID NEW_LEAD_CASE_ID = UUID.fromString("00000000-0000-0000-0000-000000000004");
-    private static final String SYSTEM_USER_ID = "00000000-0000-0000-0000-0000000000aa";
+    private static final String CALLER_ID = "00000000-0000-0000-0000-0000000000aa";
     private static final String REMOVE_PATH =
             "/progression-command-api/command/api/rest/progression/prosecutioncases/" + CASE_ID;
     private static final String REMOVE_MEDIA_TYPE = "application/vnd.progression.remove-case-from-group-cases+json";
@@ -98,10 +98,10 @@ class ProgressionClientTest {
     void removeCaseFromGroup_should_post_the_command_as_the_system_user_without_a_new_lead() {
         wireMockServer.stubFor(post(urlEqualTo(REMOVE_PATH)).willReturn(aResponse().withStatus(202)));
 
-        progressionClient.removeCaseFromGroup(SYSTEM_USER_ID, CASE_ID, GROUP_ID, null);
+        progressionClient.removeCaseFromGroup(CALLER_ID, CASE_ID, GROUP_ID, null);
 
         wireMockServer.verify(postRequestedFor(urlEqualTo(REMOVE_PATH))
-                .withHeader("CJSCPPUID", equalTo(SYSTEM_USER_ID))
+                .withHeader("CJSCPPUID", equalTo(CALLER_ID))
                 .withHeader("Content-Type", equalTo(REMOVE_MEDIA_TYPE))
                 .withRequestBody(equalToJson("""
                         {"groupId": "%s"}
@@ -112,7 +112,7 @@ class ProgressionClientTest {
     void removeCaseFromGroup_should_send_the_new_lead_when_given() {
         wireMockServer.stubFor(post(urlEqualTo(REMOVE_PATH)).willReturn(aResponse().withStatus(202)));
 
-        progressionClient.removeCaseFromGroup(SYSTEM_USER_ID, CASE_ID, GROUP_ID, NEW_LEAD_CASE_ID);
+        progressionClient.removeCaseFromGroup(CALLER_ID, CASE_ID, GROUP_ID, NEW_LEAD_CASE_ID);
 
         wireMockServer.verify(postRequestedFor(urlEqualTo(REMOVE_PATH))
                 .withRequestBody(equalToJson("""
@@ -125,7 +125,7 @@ class ProgressionClientTest {
     void removeCaseFromGroup_should_reject_any_status_other_than_202(final int status) {
         wireMockServer.stubFor(post(urlEqualTo(REMOVE_PATH)).willReturn(aResponse().withStatus(status)));
 
-        assertThatThrownBy(() -> progressionClient.removeCaseFromGroup(SYSTEM_USER_ID, CASE_ID, GROUP_ID, null))
+        assertThatThrownBy(() -> progressionClient.removeCaseFromGroup(CALLER_ID, CASE_ID, GROUP_ID, null))
                 .isInstanceOfSatisfying(ProgressionCommandRejectedException.class,
                         exception -> assertThat(exception.getMessage()).contains(String.valueOf(status)));
     }
@@ -134,7 +134,7 @@ class ProgressionClientTest {
     void removeCaseFromGroup_should_reject_when_progression_cannot_be_reached() {
         wireMockServer.stop();
 
-        assertThatThrownBy(() -> progressionClient.removeCaseFromGroup(SYSTEM_USER_ID, CASE_ID, GROUP_ID, null))
+        assertThatThrownBy(() -> progressionClient.removeCaseFromGroup(CALLER_ID, CASE_ID, GROUP_ID, null))
                 .isInstanceOf(ProgressionCommandRejectedException.class);
     }
 
@@ -142,10 +142,10 @@ class ProgressionClientTest {
     void moveGroupCases_should_post_the_command_without_a_new_lead_for_the_current_group() {
         wireMockServer.stubFor(post(urlEqualTo(MOVE_PATH)).willReturn(aResponse().withStatus(202)));
 
-        progressionClient.moveGroupCases(SYSTEM_USER_ID, GROUP_ID, null, NEW_GROUP_ID, List.of(CASE_ID), CASE_ID);
+        progressionClient.moveGroupCases(CALLER_ID, GROUP_ID, null, NEW_GROUP_ID, List.of(CASE_ID), CASE_ID);
 
         wireMockServer.verify(postRequestedFor(urlEqualTo(MOVE_PATH))
-                .withHeader("CJSCPPUID", equalTo(SYSTEM_USER_ID))
+                .withHeader("CJSCPPUID", equalTo(CALLER_ID))
                 .withHeader("Content-Type", equalTo(MOVE_MEDIA_TYPE))
                 .withRequestBody(equalToJson("""
                         {"currentGroup": {"groupId": "%s"},
@@ -157,7 +157,7 @@ class ProgressionClientTest {
     void moveGroupCases_should_send_the_current_group_new_lead_when_given() {
         wireMockServer.stubFor(post(urlEqualTo(MOVE_PATH)).willReturn(aResponse().withStatus(202)));
 
-        progressionClient.moveGroupCases(SYSTEM_USER_ID, GROUP_ID, NEW_LEAD_CASE_ID, NEW_GROUP_ID,
+        progressionClient.moveGroupCases(CALLER_ID, GROUP_ID, NEW_LEAD_CASE_ID, NEW_GROUP_ID,
                 List.of(CASE_ID), CASE_ID);
 
         wireMockServer.verify(postRequestedFor(urlEqualTo(MOVE_PATH))
@@ -172,7 +172,7 @@ class ProgressionClientTest {
     void moveGroupCases_should_reject_any_status_other_than_202(final int status) {
         wireMockServer.stubFor(post(urlEqualTo(MOVE_PATH)).willReturn(aResponse().withStatus(status)));
 
-        assertThatThrownBy(() -> progressionClient.moveGroupCases(SYSTEM_USER_ID, GROUP_ID, null, NEW_GROUP_ID,
+        assertThatThrownBy(() -> progressionClient.moveGroupCases(CALLER_ID, GROUP_ID, null, NEW_GROUP_ID,
                 List.of(CASE_ID), CASE_ID))
                 .isInstanceOf(ProgressionCommandRejectedException.class);
     }

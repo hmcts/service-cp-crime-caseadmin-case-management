@@ -40,7 +40,6 @@ import tools.jackson.databind.json.JsonMapper;
 import uk.gov.hmcts.cp.exceptions.GroupCaseAlreadyExistsException;
 import uk.gov.hmcts.cp.exceptions.GroupCaseNotFoundException;
 import uk.gov.hmcts.cp.exceptions.ProgressionCommandRejectedException;
-import uk.gov.hmcts.cp.exceptions.SystemUserNotConfiguredException;
 import uk.gov.hmcts.cp.openapi.model.ExtractCasesRequest;
 import uk.gov.hmcts.cp.openapi.model.LeadCase;
 import uk.gov.hmcts.cp.openapi.model.CreateGroupCaseRequest;
@@ -58,6 +57,7 @@ import uk.gov.hmcts.cp.monitoring.PublishMetricsService;
 @Import(GlobalExceptionHandler.class)
 class GroupCaseControllerTest {
 
+    private static final String EXTRACT_CALLER_ID = "00000000-0000-0000-0000-0000000000cc";
     private static final String PATH = "/groupcases";
     private static final UUID GROUP_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID COURT_CENTRE_ID = UUID.fromString("00000000-0000-0000-0000-000000000010");
@@ -390,7 +390,7 @@ class GroupCaseControllerTest {
 
     private MockHttpServletRequestBuilder extractRequest(final Object body) {
         return post(PATH + "/" + GROUP_ID + "/extractcases")
-                .header("CJSCPPUID", UUID.randomUUID().toString())
+                .header("CJSCPPUID", EXTRACT_CALLER_ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(body));
@@ -404,7 +404,7 @@ class GroupCaseControllerTest {
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(emptyString()));
 
-        verify(groupCaseExtractService).extractCases(eq(GROUP_ID), eq(request));
+        verify(groupCaseExtractService).extractCases(eq(EXTRACT_CALLER_ID), eq(GROUP_ID), eq(request));
     }
 
     @Test
@@ -417,7 +417,8 @@ class GroupCaseControllerTest {
                         .caseUrn("TESTURN0003").defendantName(EXAMPLE_DEFENDANT).build())
                 .resultingIntent(ResultingIntent.ADJOURN)
                 .build();
-        when(groupCaseExtractService.extractCases(eq(GROUP_ID), eq(request))).thenReturn(Optional.of(newGroupId));
+        when(groupCaseExtractService.extractCases(eq(EXTRACT_CALLER_ID), eq(GROUP_ID), eq(request)))
+                .thenReturn(Optional.of(newGroupId));
 
         mockMvc.perform(extractRequest(request))
                 .andExpect(status().isOk())
@@ -430,7 +431,7 @@ class GroupCaseControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(containsString("caseIds")));
 
-        verify(groupCaseExtractService, never()).extractCases(any(), any());
+        verify(groupCaseExtractService, never()).extractCases(any(), any(), any());
     }
 
     @Test
@@ -442,7 +443,7 @@ class GroupCaseControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string(not(containsString(EXAMPLE_DEFENDANT))));
 
-        verify(groupCaseExtractService, never()).extractCases(any(), any());
+        verify(groupCaseExtractService, never()).extractCases(any(), any(), any());
     }
 
     @Test
@@ -456,7 +457,7 @@ class GroupCaseControllerTest {
     @Test
     void extract_rejected_by_business_rule_should_return_400() throws Exception {
         doThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only one case can be removed at a time"))
-                .when(groupCaseExtractService).extractCases(eq(GROUP_ID), any(ExtractCasesRequest.class));
+                .when(groupCaseExtractService).extractCases(any(), eq(GROUP_ID), any(ExtractCasesRequest.class));
 
         mockMvc.perform(extractRequest(extractOne().build()))
                 .andExpect(status().isBadRequest())
@@ -466,7 +467,7 @@ class GroupCaseControllerTest {
     @Test
     void extract_unknown_group_should_return_404() throws Exception {
         doThrow(new GroupCaseNotFoundException(GROUP_ID))
-                .when(groupCaseExtractService).extractCases(eq(GROUP_ID), any(ExtractCasesRequest.class));
+                .when(groupCaseExtractService).extractCases(any(), eq(GROUP_ID), any(ExtractCasesRequest.class));
 
         mockMvc.perform(extractRequest(extractOne().build()))
                 .andExpect(status().isNotFound());
@@ -478,24 +479,12 @@ class GroupCaseControllerTest {
     @Test
     void extract_not_accepted_by_progression_should_return_500() throws Exception {
         doThrow(new ProgressionCommandRejectedException(HttpStatusCode.valueOf(403)))
-                .when(groupCaseExtractService).extractCases(eq(GROUP_ID), any(ExtractCasesRequest.class));
+                .when(groupCaseExtractService).extractCases(any(), eq(GROUP_ID), any(ExtractCasesRequest.class));
 
         mockMvc.perform(extractRequest(extractOne().build()))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message").value("Progression did not accept the removal"));
         verify(publishMetricsService).publishExceptionIfEnabled(eq("rest"),
                 any(ProgressionCommandRejectedException.class), eq(HttpStatus.INTERNAL_SERVER_ERROR));
-    }
-
-    @Test
-    void extract_without_a_configured_system_user_should_return_500() throws Exception {
-        doThrow(new SystemUserNotConfiguredException())
-                .when(groupCaseExtractService).extractCases(eq(GROUP_ID), any(ExtractCasesRequest.class));
-
-        mockMvc.perform(extractRequest(extractOne().build()))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.message").value("System user id is not configured"));
-        verify(publishMetricsService).publishExceptionIfEnabled(eq("rest"),
-                any(SystemUserNotConfiguredException.class), eq(HttpStatus.INTERNAL_SERVER_ERROR));
     }
 }

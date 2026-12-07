@@ -56,16 +56,16 @@ public class ProgressionClient {
      * Sends Progression's remove-case-from-group-cases command. Progression handles it
      * asynchronously; only a 202 means it was accepted.
      *
-     * @param systemUserId the system user the command is sent as
+     * @param cjsCppUid the calling user the command is sent as (CJSCPPUID)
      * @param caseId the case to remove from the group
      * @param groupId the group the case is removed from
      * @param newLeadCaseId the new lead when the lead case is removed, otherwise null
      * @throws ProgressionCommandRejectedException if Progression does not reply 202 or cannot be reached
      */
-    public void removeCaseFromGroup(final String systemUserId, final UUID caseId, final UUID groupId,
+    public void removeCaseFromGroup(final String cjsCppUid, final UUID caseId, final UUID groupId,
             final UUID newLeadCaseId) {
         log.info("Sending remove-case-from-group-cases to Progression for group {}", groupId);
-        sendCommand(systemUserId, REMOVE_CASE_FROM_GROUP_PATH, REMOVE_CASE_FROM_GROUP_MEDIA_TYPE,
+        sendCommand(cjsCppUid, REMOVE_CASE_FROM_GROUP_PATH, REMOVE_CASE_FROM_GROUP_MEDIA_TYPE,
                 new RemoveCaseFromGroupCommand(groupId, newLeadCaseId), caseId);
     }
 
@@ -73,7 +73,7 @@ public class ProgressionClient {
      * Sends Progression's move-group-cases command, which moves cases out of a group into a new
      * group. Progression handles it asynchronously; only a 202 means it was accepted.
      *
-     * @param systemUserId the system user the command is sent as
+     * @param cjsCppUid the calling user the command is sent as (CJSCPPUID)
      * @param groupId the group the cases are moved out of
      * @param newLeadCaseId the current group's new lead when its lead case is moved, otherwise null
      * @param newGroupId the id of the new group
@@ -81,23 +81,23 @@ public class ProgressionClient {
      * @param newGroupLeadCaseId the new group's lead, one of caseIds
      * @throws ProgressionCommandRejectedException if Progression does not reply 202 or cannot be reached
      */
-    public void moveGroupCases(final String systemUserId, final UUID groupId, final UUID newLeadCaseId,
+    public void moveGroupCases(final String cjsCppUid, final UUID groupId, final UUID newLeadCaseId,
             final UUID newGroupId, final List<UUID> caseIds, final UUID newGroupLeadCaseId) {
         log.info("Sending move-group-cases to Progression for group {}: {} case(s) to new group {}",
                 groupId, caseIds.size(), newGroupId);
-        sendCommand(systemUserId, MOVE_GROUP_CASES_PATH, MOVE_GROUP_CASES_MEDIA_TYPE,
+        sendCommand(cjsCppUid, MOVE_GROUP_CASES_PATH, MOVE_GROUP_CASES_MEDIA_TYPE,
                 new MoveGroupCasesCommand(
                         new MoveGroupCasesCommand.CurrentGroup(groupId, newLeadCaseId),
                         new MoveGroupCasesCommand.NewGroup(newGroupId, caseIds, newGroupLeadCaseId)));
     }
 
-    private void sendCommand(final String systemUserId, final String path, final MediaType mediaType,
+    private void sendCommand(final String cjsCppUid, final String path, final MediaType mediaType,
             final Object body, final Object... uriVariables) {
         final HttpStatusCode status;
         try {
             status = restClient.post()
                     .uri(path, uriVariables)
-                    .header("CJSCPPUID", systemUserId)
+                    .header("CJSCPPUID", cjsCppUid)
                     .contentType(mediaType)
                     .body(body)
                     .exchange((request, response) -> response.getStatusCode());
