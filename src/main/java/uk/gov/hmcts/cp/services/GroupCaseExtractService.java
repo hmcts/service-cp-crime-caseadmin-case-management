@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.cp.clients.ProgressionClient;
-import uk.gov.hmcts.cp.config.CaseManagementSystemUser;
 import uk.gov.hmcts.cp.entity.GroupCaseEntity;
 import uk.gov.hmcts.cp.entity.RemovedCaseEntity;
 import uk.gov.hmcts.cp.entity.ResultingIntent;
@@ -26,7 +25,9 @@ import uk.gov.hmcts.cp.repository.RemovedCaseRepository;
  * case and recorded in removed_case (CAD-1859). With newGroup=true (CAD-1862) one or more cases are
  * moved into a new group, whose id is generated here and whose lead is chosen by the caller
  * (newGroupLeadCase); the new group copies the original group's hearing details and records it as
- * its parent. Checks use case management's own group_case row; Progression is not queried, so case
+ * its parent. Commands are sent to Progression as the calling user (their CJSCPPUID), so Progression's
+ * events carry that user and the caller's user-based notification subscription receives them.
+ * Checks use case management's own group_case row; Progression is not queried, so case
  * membership is validated by Progression after it accepts the command. The groups are changed only
  * after Progression accepts the command with 202. If Progression later fails to process it, the
  * stored case count no longer matches Progression and the group case view shows the count-mismatch
@@ -49,31 +50,32 @@ public class GroupCaseExtractService {
     private final GroupCaseRepository groupCaseRepository;
     private final RemovedCaseRepository removedCaseRepository;
     private final ProgressionClient progressionClient;
-    private final CaseManagementSystemUser systemUser;
 
     /**
      * Removes the case in the request as an individual case (newGroup=false), or moves the cases
-     * in the request into a new group (newGroup=true).
+     * in the request into a new group (newGroup=true). The Progression command is sent as the caller.
      *
+     * @param cjsCppUid the calling user, sent to Progression as CJSCPPUID
+     * @param groupId the group the cases are extracted from
+     * @param request the cases to extract and the lead cases chosen by the caller
      * @return the id of the new group when cases were moved to a new group, otherwise empty
      * @throws ResponseStatusException with 400 if the request breaks a rule
      * @throws GroupCaseNotFoundException if the group does not exist
-     * @throws uk.gov.hmcts.cp.exceptions.SystemUserNotConfiguredException if no system user is configured
      * @throws uk.gov.hmcts.cp.exceptions.ProgressionCommandRejectedException if Progression does not reply 202
      */
     @Transactional
-    public Optional<UUID> extractCases(final UUID groupId, final ExtractCasesRequest request) {
+    public Optional<UUID> extractCases(final String cjsCppUid, final UUID groupId, final ExtractCasesRequest request) {
         Optional<UUID> newGroupId = Optional.empty();
         if (Boolean.TRUE.equals(request.getNewGroup())) {
-            newGroupId = Optional.of(moveToNewGroup(groupId, request));
+            newGroupId = Optional.of(moveToNewGroup(cjsCppUid, groupId, request));
         } else {
-            removeIndividualCase(groupId, request);
+            removeIndividualCase(cjsCppUid, groupId, request);
         }
         return newGroupId;
     }
 
     /** Removes one case as an individual case. resultingIntent is ignored. */
-    private void removeIndividualCase(final UUID groupId, final ExtractCasesRequest request) {
+    private void removeIndividualCase(final String cjsCppUid, final UUID groupId, final ExtractCasesRequest request) {
         if (request.getNewGroupLeadCase() != null) {
             throw badRequest("newGroupLeadCase must not be supplied when newGroup is false");
         }
@@ -94,7 +96,7 @@ public class GroupCaseExtractService {
         final boolean leadRemoved = caseId.equals(group.getLeadCaseId());
         final LeadCase newLead = validatedNewLead(request.getLeadCase(), leadRemoved, List.of(caseId), "removed");
 
-        progressionClient.removeCaseFromGroup(systemUser.getSystemUserId(), caseId, groupId,
+        progressionClient.removeCaseFromGroup(cjsCppUid, caseId, groupId,
                 leadRemoved ? newLead.getLeadCaseId() : null);
 
         group.setCaseCount(group.getCaseCount() - 1);
@@ -111,7 +113,7 @@ public class GroupCaseExtractService {
     }
 
     /** Moves the cases into a new group and returns the new group's id. */
-    private UUID moveToNewGroup(final UUID groupId, final ExtractCasesRequest request) {
+    private UUID moveToNewGroup(final String cjsCppUid, final UUID groupId, final ExtractCasesRequest request) {
         final List<UUID> caseIds = request.getCaseIds();
         if (new HashSet<>(caseIds).size() != caseIds.size()) {
             throw badRequest("caseIds must not contain the same case more than once");
@@ -138,7 +140,7 @@ public class GroupCaseExtractService {
         final LeadCase newLead = validatedNewLead(request.getLeadCase(), leadMoved, caseIds, "moved");
         final UUID newGroupId = UUID.randomUUID();
 
-        progressionClient.moveGroupCases(systemUser.getSystemUserId(), groupId,
+        progressionClient.moveGroupCases(cjsCppUid, groupId,
                 leadMoved ? newLead.getLeadCaseId() : null, newGroupId, caseIds, newGroupLead.getLeadCaseId());
 
         group.setCaseCount(casesLeft);

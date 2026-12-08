@@ -19,16 +19,18 @@ import org.springframework.web.client.RestTemplate;
 
 /**
  * Black-box test of POST /groupcases/{groupId}/extractcases against the dockerised app, its
- * Postgres and the WireMock stand-in for Progression. The app calls Progression's
- * remove-case-from-group-cases command as its configured system user
- * (CASEMANAGEMENT_SYSTEM_USER_ID in docker-compose.integration.yml); WireMock accepts it with 202,
+ * Postgres and the WireMock stand-in for Progression. The app sends Progression's
+ * remove-case-from-group-cases command as the calling user (the request's CJSCPPUID, not the
+ * configured system user); WireMock accepts it with 202,
  * except for the case id in progression-remove-case-rejected.json, which gets a 500. The
  * move-group-cases command (newGroup=true) is accepted with 202 by
  * progression-move-group-cases-accepted.json.
  */
 public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
 
+    // the app's configured system user (CASEMANAGEMENT_SYSTEM_USER_ID); Progression commands must not use it
     private static final String SYSTEM_USER_ID = "11111111-1111-1111-1111-111111111111";
+    private static final String CALLER_ID = "22222222-2222-2222-2222-222222222222";
     private static final String UNAUTHORIZED_CJSCPPUID = "aaaaaaaa-0000-0000-0000-000000000003";
     private static final UUID REJECTED_CASE_ID = UUID.fromString("99999999-9999-9999-9999-999999999999");
     private static final String HEARING_DATE = "2026-12-01";
@@ -105,7 +107,7 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
     }
 
     private ResponseEntity<String> extract(final UUID groupId, final Map<String, Object> body) {
-        return extract(groupId, body, UUID.randomUUID().toString());
+        return extract(groupId, body, CALLER_ID);
     }
 
     /** The group as stored by case management, read back through the search endpoint. */
@@ -149,7 +151,8 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
                 .contains("\"caseCount\":4")
                 .contains("\"leadCaseId\":\"" + group.leadCaseId() + "\"");
         assertThat(removeRequestsFor(memberCaseId))
-                .contains(SYSTEM_USER_ID)
+                .contains(CALLER_ID)
+                .doesNotContain(SYSTEM_USER_ID)
                 .contains(group.groupId().toString())
                 .doesNotContain("newLeadCaseId");
     }
@@ -228,7 +231,8 @@ public class ExtractGroupCasesHttpLiveTest extends AbstractTest {
                 .contains("\"leadCaseId\":\"" + secondMoved + "\"")
                 .contains("ADJOURN");
         assertThat(moveRequestsFor(group.groupId()))
-                .contains(SYSTEM_USER_ID)
+                .contains(CALLER_ID)
+                .doesNotContain(SYSTEM_USER_ID)
                 .contains(newGroupId)
                 .contains(firstMoved.toString())
                 .doesNotContain("newLeadCaseId");
