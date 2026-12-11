@@ -26,12 +26,13 @@ then
 end
 
 // GET /groupcases/search: search group cases by court centre and hearing date range (CAD-1851).
+// System users, or users granted access to bulk case management (BULK_CASE_MANAGEMENT GrantAccess).
 rule "Allow – search group cases"
 when
   $o: Outcome()
   $a: Action(name == "casemanagement-service.search-group-cases")
-  eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a,
-          "System Users", "Legal Advisers", "Court Associate", "Court Administrators"))
+  eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a, "System Users")
+          || userAndGroupProvider.hasPermission($a, "{\"object\":\"BULK_CASE_MANAGEMENT\",\"action\":\"GrantAccess\"}"))
 then
   $o.setSuccess(true);
 end
@@ -48,14 +49,15 @@ then
   $o.setSuccess(true);
 end
 
-// POST /groupcases/{groupId}/extractcases: remove a case from a group case (CAD-1860). Same
-// groups as view and search.
+// POST /groupcases/{groupId}/extractcases: remove a case from a group case (CAD-1860) or move
+// cases into a new group (CAD-1862). System users, or users granted access to bulk case
+// management (BULK_CASE_MANAGEMENT GrantAccess); Progression checks the same permission.
 rule "Allow – extract group cases"
 when
   $o: Outcome()
   $a: Action(name == "casemanagement-service.extract-group-cases")
-  eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a,
-          "System Users", "Legal Advisers", "Court Associate", "Court Administrators"))
+  eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a, "System Users")
+          || userAndGroupProvider.hasPermission($a, "{\"object\":\"BULK_CASE_MANAGEMENT\",\"action\":\"GrantAccess\"}"))
 then
   $o.setSuccess(true);
 end
