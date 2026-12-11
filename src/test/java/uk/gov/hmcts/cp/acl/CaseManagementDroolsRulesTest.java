@@ -28,6 +28,9 @@ class CaseManagementDroolsRulesTest {
     private static final String SEARCH_GROUP_CASES = "casemanagement-service.search-group-cases";
     private static final String EXTRACT_GROUP_CASES = "casemanagement-service.extract-group-cases";
 
+    private static final String BULK_CASE_MANAGEMENT =
+            "{\"object\":\"BULK_CASE_MANAGEMENT\",\"action\":\"GrantAccess\"}";
+
     private static KieContainer kieContainer;
 
     @BeforeAll
@@ -40,8 +43,13 @@ class CaseManagementDroolsRulesTest {
         kieContainer = ks.newKieContainer(ks.getRepository().getDefaultReleaseId());
     }
 
-    @SuppressWarnings("PMD.CloseResource") // disposed in the finally block
     private static boolean allowed(final String action, final String... userGroups) {
+        return allowed(action, false, userGroups);
+    }
+
+    @SuppressWarnings("PMD.CloseResource") // disposed in the finally block
+    private static boolean allowed(final String action, final boolean bulkCaseManagement,
+            final String... userGroups) {
         final KieSession session = kieContainer.newKieSession();
         try {
             final UserAndGroupProvider provider = mock(UserAndGroupProvider.class);
@@ -50,6 +58,9 @@ class CaseManagementDroolsRulesTest {
                         final String[] allowedGroups = (String[]) inv.getRawArguments()[1];
                         return Arrays.stream(userGroups).anyMatch(Arrays.asList(allowedGroups)::contains);
                     });
+            when(provider.hasPermission(any(Action.class), any(String[].class)))
+                    .thenAnswer(inv -> bulkCaseManagement
+                            && Arrays.asList((String[]) inv.getRawArguments()[1]).contains(BULK_CASE_MANAGEMENT));
             session.setGlobal("userAndGroupProvider", provider);
             final Outcome outcome = new Outcome();
             session.insert(outcome);
@@ -96,29 +107,36 @@ class CaseManagementDroolsRulesTest {
     }
 
     @Test
-    void system_users_legal_advisers_court_associates_and_court_administrators_may_search_group_cases() {
+    void system_users_and_users_with_bulk_case_management_may_search_group_cases() {
         assertThat(allowed(SEARCH_GROUP_CASES, "System Users")).isTrue();
-        assertThat(allowed(SEARCH_GROUP_CASES, "Legal Advisers")).isTrue();
-        assertThat(allowed(SEARCH_GROUP_CASES, "Court Associate")).isTrue();
-        assertThat(allowed(SEARCH_GROUP_CASES, "Court Administrators")).isTrue();
+        assertThat(allowed(SEARCH_GROUP_CASES, true, "Court Administrators")).isTrue();
+        assertThat(allowed(SEARCH_GROUP_CASES, true, "Legal Advisers")).isTrue();
     }
 
     @Test
-    void a_user_with_no_groups_may_not_search_group_cases() {
+    void court_staff_without_bulk_case_management_may_not_search_group_cases() {
+        assertThat(allowed(SEARCH_GROUP_CASES, "Court Administrators")).isFalse();
+        assertThat(allowed(SEARCH_GROUP_CASES, "Legal Advisers")).isFalse();
         assertThat(allowed(SEARCH_GROUP_CASES)).isFalse();
     }
 
     @Test
-    void system_users_legal_advisers_court_associates_and_court_administrators_may_extract_group_cases() {
+    void system_users_and_users_with_bulk_case_management_may_extract_group_cases() {
         assertThat(allowed(EXTRACT_GROUP_CASES, "System Users")).isTrue();
-        assertThat(allowed(EXTRACT_GROUP_CASES, "Legal Advisers")).isTrue();
-        assertThat(allowed(EXTRACT_GROUP_CASES, "Court Associate")).isTrue();
-        assertThat(allowed(EXTRACT_GROUP_CASES, "Court Administrators")).isTrue();
+        assertThat(allowed(EXTRACT_GROUP_CASES, true, "Court Administrators")).isTrue();
+        assertThat(allowed(EXTRACT_GROUP_CASES, true, "Legal Advisers")).isTrue();
     }
 
     @Test
-    void other_groups_and_users_with_no_groups_may_not_extract_group_cases() {
-        assertThat(allowed(EXTRACT_GROUP_CASES)).isFalse();
+    void court_staff_without_bulk_case_management_may_not_extract_group_cases() {
+        assertThat(allowed(EXTRACT_GROUP_CASES, "Court Administrators")).isFalse();
+        assertThat(allowed(EXTRACT_GROUP_CASES, "Legal Advisers")).isFalse();
         assertThat(allowed(EXTRACT_GROUP_CASES, "Listing Officers")).isFalse();
+        assertThat(allowed(EXTRACT_GROUP_CASES)).isFalse();
+    }
+
+    @Test
+    void view_group_case_still_does_not_need_bulk_case_management() {
+        assertThat(allowed(VIEW_GROUP_CASE, "Court Administrators")).isTrue();
     }
 }
