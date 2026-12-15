@@ -28,8 +28,7 @@ class CaseManagementDroolsRulesTest {
     private static final String SEARCH_GROUP_CASES = "casemanagement-service.search-group-cases";
     private static final String EXTRACT_GROUP_CASES = "casemanagement-service.extract-group-cases";
 
-    private static final String BULK_CASE_MANAGEMENT =
-            "{\"object\":\"BULK_CASE_MANAGEMENT\",\"action\":\"GrantAccess\"}";
+    private static final String BULK_CASE_MANAGEMENT = RuleConstants.BULK_CASE_MANAGEMENT_PERMISSION;
 
     private static KieContainer kieContainer;
 
