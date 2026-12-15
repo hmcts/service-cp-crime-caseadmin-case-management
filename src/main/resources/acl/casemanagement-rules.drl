@@ -15,12 +15,14 @@ then
 end
 
 // GET /groupcases/{groupId}: view a group case and its current active member cases (CAD-1855).
+// System users, or users granted access to bulk case management (BULK_CASE_MANAGEMENT GrantAccess),
+// so a direct link to a group cannot be opened without the permission (CAD-2061).
 rule "Allow – view group case"
 when
   $o: Outcome()
   $a: Action(name == "casemanagement-service.view-group-case")
-  eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a,
-          "System Users", "Legal Advisers", "Court Associate", "Court Administrators"))
+  eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a, "System Users")
+          || userAndGroupProvider.hasPermission($a, "{\"object\":\"BULK_CASE_MANAGEMENT\",\"action\":\"GrantAccess\"}"))
 then
   $o.setSuccess(true);
 end
