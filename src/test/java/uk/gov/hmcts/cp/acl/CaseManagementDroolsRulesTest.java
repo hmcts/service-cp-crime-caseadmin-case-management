@@ -94,15 +94,18 @@ class CaseManagementDroolsRulesTest {
     }
 
     @Test
-    void system_users_legal_advisers_court_associates_and_court_administrators_may_view_a_group_case() {
+    void system_users_and_users_with_bulk_case_management_may_view_a_group_case() {
         assertThat(allowed(VIEW_GROUP_CASE, "System Users")).isTrue();
-        assertThat(allowed(VIEW_GROUP_CASE, "Legal Advisers")).isTrue();
-        assertThat(allowed(VIEW_GROUP_CASE, "Court Associate")).isTrue();
-        assertThat(allowed(VIEW_GROUP_CASE, "Court Administrators")).isTrue();
+        assertThat(allowed(VIEW_GROUP_CASE, true, "Court Administrators")).isTrue();
+        assertThat(allowed(VIEW_GROUP_CASE, true, "Legal Advisers")).isTrue();
+        assertThat(allowed(VIEW_GROUP_CASE, true, "Court Associate")).isTrue();
     }
 
     @Test
-    void a_user_with_no_groups_may_not_view_a_group_case() {
+    void court_staff_without_bulk_case_management_may_not_view_a_group_case() {
+        assertThat(allowed(VIEW_GROUP_CASE, "Court Administrators")).isFalse();
+        assertThat(allowed(VIEW_GROUP_CASE, "Legal Advisers")).isFalse();
+        assertThat(allowed(VIEW_GROUP_CASE, "Court Associate")).isFalse();
         assertThat(allowed(VIEW_GROUP_CASE)).isFalse();
     }
 
@@ -135,8 +138,4 @@ class CaseManagementDroolsRulesTest {
         assertThat(allowed(EXTRACT_GROUP_CASES)).isFalse();
     }
 
-    @Test
-    void view_group_case_still_does_not_need_bulk_case_management() {
-        assertThat(allowed(VIEW_GROUP_CASE, "Court Administrators")).isTrue();
-    }
 }
