@@ -1,5 +1,6 @@
 import uk.gov.moj.cpp.authz.drools.Outcome;
 import uk.gov.moj.cpp.authz.drools.Action;
+import uk.gov.hmcts.cp.acl.RuleConstants;
 
 global uk.gov.moj.cpp.authz.http.providers.UserAndGroupProvider userAndGroupProvider;
 
@@ -22,7 +23,7 @@ when
   $o: Outcome()
   $a: Action(name == "casemanagement-service.view-group-case")
   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a, "System Users")
-          || userAndGroupProvider.hasPermission($a, "{\"object\":\"BULK_CASE_MANAGEMENT\",\"action\":\"GrantAccess\"}"))
+          || userAndGroupProvider.hasPermission($a, RuleConstants.getBulkCaseManagementPermission()))
 then
   $o.setSuccess(true);
 end
@@ -34,7 +35,7 @@ when
   $o: Outcome()
   $a: Action(name == "casemanagement-service.search-group-cases")
   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a, "System Users")
-          || userAndGroupProvider.hasPermission($a, "{\"object\":\"BULK_CASE_MANAGEMENT\",\"action\":\"GrantAccess\"}"))
+          || userAndGroupProvider.hasPermission($a, RuleConstants.getBulkCaseManagementPermission()))
 then
   $o.setSuccess(true);
 end
@@ -59,7 +60,7 @@ when
   $o: Outcome()
   $a: Action(name == "casemanagement-service.extract-group-cases")
   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a, "System Users")
-          || userAndGroupProvider.hasPermission($a, "{\"object\":\"BULK_CASE_MANAGEMENT\",\"action\":\"GrantAccess\"}"))
+          || userAndGroupProvider.hasPermission($a, RuleConstants.getBulkCaseManagementPermission()))
 then
   $o.setSuccess(true);
 end
