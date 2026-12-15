@@ -23,7 +23,7 @@ when
   $o: Outcome()
   $a: Action(name == "casemanagement-service.view-group-case")
   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a, "System Users")
-          || userAndGroupProvider.hasPermission($a, RuleConstants.BULK_CASE_MANAGEMENT_PERMISSION))
+          || userAndGroupProvider.hasPermission($a, RuleConstants.getBulkCaseManagementPermission()))
 then
   $o.setSuccess(true);
 end
@@ -35,7 +35,7 @@ when
   $o: Outcome()
   $a: Action(name == "casemanagement-service.search-group-cases")
   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a, "System Users")
-          || userAndGroupProvider.hasPermission($a, RuleConstants.BULK_CASE_MANAGEMENT_PERMISSION))
+          || userAndGroupProvider.hasPermission($a, RuleConstants.getBulkCaseManagementPermission()))
 then
   $o.setSuccess(true);
 end
@@ -60,7 +60,7 @@ when
   $o: Outcome()
   $a: Action(name == "casemanagement-service.extract-group-cases")
   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($a, "System Users")
-          || userAndGroupProvider.hasPermission($a, RuleConstants.BULK_CASE_MANAGEMENT_PERMISSION))
+          || userAndGroupProvider.hasPermission($a, RuleConstants.getBulkCaseManagementPermission()))
 then
   $o.setSuccess(true);
 end
